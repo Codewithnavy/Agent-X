@@ -1,0 +1,17 @@
+# secrets — NEVER commit
+.env
+
+# python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# agent outputs (generated)
+output/*
+!output/.gitkeep
+
+# OS / editor
+.DS_Store
+.vscode/
+.idea/

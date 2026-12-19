@@ -1,0 +1,47 @@
+"""
+Job Copilot — Level 1 CLI.
+
+Examples:
+    python main.py                                   # gap analysis: data/resume.md vs data/sample_jd.md
+    python main.py --jd https://company.com/jobs/123 # fetch a real job posting
+    python main.py --task "Read my resume and list my 5 strongest AI skills"
+"""
+import argparse
+
+from dotenv import load_dotenv
+
+from agent.job_tools import ALL_TOOLS
+from agent.llm import get_llm
+from agent.loop import run_agent
+from agent.tools import ToolRegistry
+
+DEFAULT_TASK = """Do a job-fit gap analysis for me.
+- My resume: data/resume.md
+- Job description: {jd}
+Compare them and save output/gap_report.md with:
+1) Fit score out of 10 with a one-line reason
+2) Requirements I already match (with evidence from my resume)
+3) Gaps, ordered by importance
+4) A 7-day learning plan to close the top 3 gaps
+5) 3 resume bullet rewrites tailored to this JD"""
+
+
+def main():
+    load_dotenv()
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--jd", default="data/sample_jd.md", help="path in data/ or a URL")
+    ap.add_argument("--task", help="custom task (overrides the default gap analysis)")
+    ap.add_argument("--max-steps", type=int, default=12)
+    args = ap.parse_args()
+
+    jd = f"fetch it from {args.jd}" if args.jd.startswith("http") else args.jd
+    task = args.task or DEFAULT_TASK.format(jd=jd)
+
+    result = run_agent(task, get_llm(), ToolRegistry(ALL_TOOLS), max_steps=args.max_steps)
+    print("\n" + "=" * 60)
+    print(result.answer)
+    print(f"\n[{result.steps} steps · tokens in {result.usage['in']} / out {result.usage['out']} · {result.stopped_reason}]")
+
+
+if __name__ == "__main__":
+    main()
