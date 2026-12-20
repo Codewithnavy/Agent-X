@@ -37,23 +37,26 @@ python main.py --jd <url>          # real job posting
 python main.py --task "..."        # any custom task
 ```
 
-## Architecture (Level 1)
+## Architecture (Level 2)
 ```
 main.py ─► run_agent()  (agent/loop.py)
               │  loop: THINK (llm.chat) → ACT (registry.execute) → OBSERVE (append tool msg)
               ├─► agent/llm.py      neutral message format + AnthropicLLM / OpenAICompatLLM / MockLLM
               └─► agent/tools.py    @tool → JSON schema; ToolRegistry returns errors as text
-                     └─ agent/job_tools.py  list_files, read_file, write_file, fetch_url (sandboxed)
+                     ├─ agent/job_tools.py     list_files, read_file, write_file (sandboxed), fetch_url, web_search
+                     └─ agent/report_tools.py  save_gap_report (Pydantic schema + resume quote check)
 ```
 Key design decisions (keep them):
 - One **neutral message format** inside the agent; translate per provider at the edge.
 - Tool errors are **returned to the model**, never raised → self-correction.
 - Tool output truncated to 8000 chars → context hygiene.
+- Long text comes in pages (`offset`); the result states the exact next call.
+- Nested Pydantic schemas are inlined (no `$ref`): real models guessed hidden field names.
 - `max_steps` safety net → no runaway cost.
 - `ToolCall.extra` echoes provider fields back (Gemini 3 thought signatures — required!).
 
 ## Current provider
-Gemini free tier via the OpenAI-compatible endpoint (`PROVIDER=gemini` in `.env`).
+Groq free tier, `openai/gpt-oss-120b` (`PROVIDER=groq` in `.env`), limit 8000 tokens/minute. Web search: Tavily.
 Free tier = rate limits: the OpenAI client retries 429s automatically (max_retries=5).
 If a run fails with 429 repeatedly, wait a minute or lower `--max-steps`.
 

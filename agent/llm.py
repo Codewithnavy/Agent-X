@@ -14,6 +14,8 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import uuid
 from dataclasses import dataclass, field
 
 
@@ -24,6 +26,7 @@ class ToolCall:
     args: dict
     extra: dict = field(default_factory=dict)   # provider-specific fields we must echo back
                                                 # (e.g. Gemini 3 "thought signatures")
+    error: str = ""                             # set when the call arrived broken: don't run it, report it
 
 
 @dataclass
@@ -108,23 +111,43 @@ class OpenAICompatLLM:
             raise ValueError("Set MODEL in .env for this provider (e.g. a tool-calling model name).")
 
     def chat(self, system: str, messages: list[dict], tools: list[dict]) -> LLMResponse:
-        resp = self.client.chat.completions.create(
-            model=self.model,
-            messages=self.to_provider(system, messages),
-            tools=[{"type": "function", "function": t} for t in tools] or None,
-        )
+        from openai import BadRequestError
+        try:
+            resp = self.client.chat.completions.create(
+                model=self.model,
+                messages=self.to_provider(system, messages),
+                tools=[{"type": "function", "function": t} for t in tools] or None,
+            )
+        except BadRequestError as e:
+            rejected = self._rejected_call(e)
+            if rejected is None:
+                raise                                    # a real bug in OUR request: don't hide it
+            return LLMResponse("", [rejected])
         msg = resp.choices[0].message
         calls = []
         for tc in msg.tool_calls or []:
+            error = ""
             try:
                 args = json.loads(tc.function.arguments or "{}")
-            except json.JSONDecodeError:
-                args = {"_raw": tc.function.arguments}   # malformed JSON -> tool layer reports error
+            except json.JSONDecodeError as e:
+                args, error = {}, f"ERROR: tool arguments were not valid JSON: {e}"
             # Keep unknown fields (Gemini puts its thought signature in `extra_content`)
             extra = {k: v for k, v in (getattr(tc, "model_extra", None) or {}).items() if v is not None}
-            calls.append(ToolCall(tc.id, tc.function.name, args, extra))
+            calls.append(ToolCall(tc.id, tc.function.name, args, extra, error))
         usage = {"in": getattr(resp.usage, "prompt_tokens", 0), "out": getattr(resp.usage, "completion_tokens", 0)}
         return LLMResponse(msg.content or "", calls, usage)
+
+    @staticmethod
+    def _rejected_call(e) -> ToolCall | None:
+        """Some providers (Groq) validate tool calls themselves and answer HTTP 400 when the MODEL
+        wrote a bad one. That is a model mistake, so turn it into a failed tool call it can fix."""
+        body = e.body if isinstance(e.body, dict) else {}
+        if body.get("code") != "tool_use_failed" and "failed_generation" not in body:
+            return None
+        name = re.search(r'"name"\s*:\s*"([\w-]+)"', str(body.get("failed_generation") or ""))
+        reason = str(body.get("message") or e)[:800]
+        return ToolCall(f"call_{uuid.uuid4().hex[:12]}", name.group(1) if name else "invalid_tool_call", {},
+                        error=f"ERROR: tool call rejected, nothing was run: {reason}")
 
     @staticmethod
     def to_provider(system: str, messages: list[dict]) -> list[dict]:

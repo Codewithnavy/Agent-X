@@ -68,7 +68,7 @@ def run_agent(task: str, llm, registry: ToolRegistry, system: str = SYSTEM_PROMP
         # ---------------- ACT + OBSERVE ----------------
         for call in resp.tool_calls:
             log(f"🔧 {call.name}({_preview(json.dumps(call.args, ensure_ascii=False), 120)})")
-            result, is_error = registry.execute(call.name, call.args)
+            result, is_error = (call.error, True) if call.error else registry.execute(call.name, call.args)
             log(f"   {'❌' if is_error else '✅'} {_preview(result)}")
             messages.append({"role": "tool", "tool_call_id": call.id, "name": call.name,
                              "content": result, "is_error": is_error})

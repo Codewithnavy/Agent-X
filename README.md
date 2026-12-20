@@ -6,7 +6,7 @@ Built level by level, from a raw agent loop (no framework) to an advanced agent.
 | Level | Concept | Status |
 |---|---|---|
 | L1 | Raw agent loop: LLM + tools + loop | ✅ |
-| L2 | Better tools, web search, structured output | ⏳ |
+| L2 | Better tools, web search, structured output | ✅ |
 | L3 | Memory (short + long term) | ⏳ |
 | L4 | RAG | ⏳ |
 | L5 | Workflow patterns | ⏳ |
@@ -23,7 +23,7 @@ Built level by level, from a raw agent loop (no framework) to an advanced agent.
 python -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-cp .env.example .env               # Windows: copy .env.example .env  -> then add your Gemini key
+cp .env.example .env               # Windows: copy .env.example .env  -> then add your LLM and Tavily keys
 python -m pytest -q                # no API key needed
 python -m agent.llm                # list model ids your key can use
 python main.py                     # real run -> output/gap_report.md
@@ -33,7 +33,8 @@ python main.py                     # real run -> output/gap_report.md
 ```
 agent/llm.py        LLM wrapper (Anthropic + OpenAI-compatible + Mock)
 agent/tools.py      @tool decorator -> JSON schema, tool registry
-agent/job_tools.py  sandboxed tools: list_files, read_file, write_file, fetch_url
+agent/job_tools.py  list_files, read_file, write_file (sandboxed), fetch_url, web_search
+agent/report_tools.py  save_gap_report: structured output, checked with Pydantic
 agent/loop.py       the agent loop: think -> act -> observe
 main.py             CLI
 tests/              harness tests with a scripted MockLLM

@@ -13,15 +13,16 @@ from dotenv import load_dotenv
 from agent.job_tools import ALL_TOOLS
 from agent.llm import get_llm
 from agent.loop import run_agent
+from agent.report_tools import save_gap_report
 from agent.tools import ToolRegistry
 
 DEFAULT_TASK = """Do a job-fit gap analysis for me.
 - My resume: data/resume.md
 - Job description: {jd}
-Compare them and save output/gap_report.md with:
+Compare them and save the report with save_gap_report. It needs:
 1) Fit score out of 10 with a one-line reason
-2) Requirements I already match (with evidence from my resume)
-3) Gaps, ordered by importance
+2) EVERY requirement and responsibility in the JD, marked match / partial / gap, with an exact resume quote as evidence
+3) Most important items first
 4) A 7-day learning plan to close the top 3 gaps
 5) 3 resume bullet rewrites tailored to this JD"""
 
@@ -37,7 +38,7 @@ def main():
     jd = f"fetch it from {args.jd}" if args.jd.startswith("http") else args.jd
     task = args.task or DEFAULT_TASK.format(jd=jd)
 
-    result = run_agent(task, get_llm(), ToolRegistry(ALL_TOOLS), max_steps=args.max_steps)
+    result = run_agent(task, get_llm(), ToolRegistry([*ALL_TOOLS, save_gap_report]), max_steps=args.max_steps)
     print("\n" + "=" * 60)
     print(result.answer)
     print(f"\n[{result.steps} steps · tokens in {result.usage['in']} / out {result.usage['out']} · {result.stopped_reason}]")
