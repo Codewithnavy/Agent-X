@@ -14,6 +14,7 @@ from agent.job_tools import ALL_TOOLS
 from agent.llm import get_llm
 from agent.loop import run_agent
 from agent.report_tools import save_gap_report
+from agent.tracker_tools import TRACKER_TOOLS
 from agent.tools import ToolRegistry
 
 DEFAULT_TASK = """Do a job-fit gap analysis for me.
@@ -33,12 +34,15 @@ def main():
     ap.add_argument("--jd", default="data/sample_jd.md", help="path in data/ or a URL")
     ap.add_argument("--task", help="custom task (overrides the default gap analysis)")
     ap.add_argument("--max-steps", type=int, default=12)
+    ap.add_argument("--max-context-chars", type=int, default=16000, help="compact history above this; 0 = never")
+    ap.add_argument("--summarize", action="store_true", help="compact with an LLM summary instead of masking")
     args = ap.parse_args()
 
     jd = f"fetch it from {args.jd}" if args.jd.startswith("http") else args.jd
     task = args.task or DEFAULT_TASK.format(jd=jd)
 
-    result = run_agent(task, get_llm(), ToolRegistry([*ALL_TOOLS, save_gap_report]), max_steps=args.max_steps)
+    result = run_agent(task, get_llm(), ToolRegistry([*ALL_TOOLS, save_gap_report, *TRACKER_TOOLS]), max_steps=args.max_steps,
+                       max_context_chars=args.max_context_chars or None, summarize=args.summarize)
     print("\n" + "=" * 60)
     print(result.answer)
     print(f"\n[{result.steps} steps · tokens in {result.usage['in']} / out {result.usage['out']} · {result.stopped_reason}]")

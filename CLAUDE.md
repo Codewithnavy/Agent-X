@@ -35,16 +35,19 @@ python -m agent.llm                # list model ids my key can use
 python main.py                     # default run: resume vs data/sample_jd.md
 python main.py --jd <url>          # real job posting
 python main.py --task "..."        # any custom task
+python main.py --summarize         # compact with an LLM summary instead of masking
 ```
 
-## Architecture (Level 2)
+## Architecture (Level 3)
 ```
 main.py ─► run_agent()  (agent/loop.py)
               │  loop: THINK (llm.chat) → ACT (registry.execute) → OBSERVE (append tool msg)
+              ├─► agent/memory.py   compact(): smaller view of messages before each call (--summarize = LLM summary)
               ├─► agent/llm.py      neutral message format + AnthropicLLM / OpenAICompatLLM / MockLLM
               └─► agent/tools.py    @tool → JSON schema; ToolRegistry returns errors as text
                      ├─ agent/job_tools.py     list_files, read_file, write_file (sandboxed), fetch_url, web_search
-                     └─ agent/report_tools.py  save_gap_report (Pydantic schema + resume quote check)
+                     ├─ agent/report_tools.py  save_gap_report (Pydantic schema + resume quote check)
+                     └─ agent/tracker_tools.py track_application, list_applications (SQLite, output/copilot.db)
 ```
 Key design decisions (keep them):
 - One **neutral message format** inside the agent; translate per provider at the edge.
@@ -52,6 +55,9 @@ Key design decisions (keep them):
 - Tool output truncated to 8000 chars → context hygiene.
 - Long text comes in pages (`offset`); the result states the exact next call.
 - Nested Pydantic schemas are inlined (no `$ref`): real models guessed hidden field names.
+- Compaction: `messages` stays the full log; the model gets a view. Task + last 2 steps kept, call/result pairs kept.
+- Masking is the default; LLM summary is opt-in (it cost ~5x tokens on our short task).
+- Tracker writes are idempotent: UNIQUE(company, role) + upsert.
 - `max_steps` safety net → no runaway cost.
 - `ToolCall.extra` echoes provider fields back (Gemini 3 thought signatures — required!).
 

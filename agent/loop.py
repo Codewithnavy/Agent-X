@@ -16,6 +16,7 @@ import json
 import time
 from dataclasses import dataclass, field
 
+from .memory import Summarizer, compact, size
 from .tools import ToolRegistry
 
 SYSTEM_PROMPT = """You are Job Copilot, an AI agent that helps the user land an AI Engineer role.
@@ -26,7 +27,8 @@ How to work:
 2. Think step by step, then act. You may call several independent tools at once.
 3. If a tool returns an ERROR, read it and fix your next call instead of giving up.
 4. Save final deliverables with write_file into output/.
-5. When finished, reply with a short summary of what you did and where the file is. Do not call more tools then.
+5. To remember a job application for later runs, use track_application; to recall, use list_applications.
+6. When finished, reply with a short summary of what you did and where the file is. Do not call more tools then.
 """
 
 
@@ -45,17 +47,35 @@ def _preview(s: str, n: int = 160) -> str:
 
 
 def run_agent(task: str, llm, registry: ToolRegistry, system: str = SYSTEM_PROMPT,
-              max_steps: int = 12, verbose: bool = True) -> RunResult:
+              max_steps: int = 12, verbose: bool = True, max_context_chars: int | None = 16000,
+              summarize: bool = False) -> RunResult:
     messages: list[dict] = [{"role": "user", "content": task}]
     usage = {"in": 0, "out": 0}
     log = print if verbose else (lambda *a, **k: None)
+    summarizer = Summarizer(llm) if summarize else None
 
     for step in range(1, max_steps + 1):
         # ---------------- THINK ----------------
         t0 = time.time()
-        resp = llm.chat(system, messages, registry.schemas())
+        # Short-term memory: send a smaller VIEW when the history is too big; `messages` stays complete
+        view = messages
+        if max_context_chars and summarizer:
+            try:
+                view = summarizer.view(messages, max_context_chars)
+                if size(view) >= size(messages):     # a long summary can be bigger than what it replaced
+                    view = compact(messages, max_context_chars)
+            except Exception as e:      # a failed summary must not kill the run: fall back to masking
+                log(f"\n⚠️  summary failed ({type(e).__name__}), masking instead")
+                view = compact(messages, max_context_chars)
+        elif max_context_chars:
+            view = compact(messages, max_context_chars)
+        if view is not messages:
+            log(f"\n🗜️  context compacted: {size(messages)} → {size(view)} chars")
+        resp = llm.chat(system, view, registry.schemas())
         for k in usage:
-            usage[k] += resp.usage.get(k, 0)
+            usage[k] += resp.usage.get(k, 0) + (summarizer.usage[k] if summarizer else 0)
+        if summarizer:
+            summarizer.usage = {"in": 0, "out": 0}   # counted now, don't count again
         messages.append({"role": "assistant", "content": resp.text, "tool_calls": resp.tool_calls})
         log(f"\n━━ step {step} ━━ ({time.time() - t0:.1f}s, tokens in/out so far {usage['in']}/{usage['out']})")
         if resp.text:
