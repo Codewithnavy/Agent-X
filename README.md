@@ -8,7 +8,7 @@ Built level by level, from a raw agent loop (no framework) to an advanced agent.
 | L1 | Raw agent loop: LLM + tools + loop | ✅ |
 | L2 | Better tools, web search, structured output | ✅ |
 | L3 | Memory (short + long term) | ✅ |
-| L4 | RAG | ⏳ |
+| L4 | RAG | ✅ |
 | L5 | Workflow patterns | ⏳ |
 | L6 | Harness: tracing, budget, guardrails, human approval | ⏳ |
 | L7 | Evals | ⏳ |
@@ -37,6 +37,8 @@ agent/job_tools.py  list_files, read_file, write_file (sandboxed), fetch_url, we
 agent/report_tools.py  save_gap_report: structured output, checked with Pydantic
 agent/memory.py     short-term memory: compaction (masking, optional LLM summary)
 agent/tracker_tools.py  long-term memory: SQLite application tracker (output/copilot.db)
+agent/rag.py        chunking, BM25, Gemini embeddings, hybrid search (RRF), LLM rerank; `python -m agent.rag` = retrieval check
+agent/notes_tools.py  search_notes: agentic RAG over data/notes
 agent/loop.py       the agent loop: think -> act -> observe
 main.py             CLI
 tests/              harness tests with a scripted MockLLM

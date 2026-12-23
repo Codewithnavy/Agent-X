@@ -13,6 +13,7 @@ from dotenv import load_dotenv
 from agent.job_tools import ALL_TOOLS
 from agent.llm import get_llm
 from agent.loop import run_agent
+from agent.notes_tools import search_notes
 from agent.report_tools import save_gap_report
 from agent.tracker_tools import TRACKER_TOOLS
 from agent.tools import ToolRegistry
@@ -41,7 +42,7 @@ def main():
     jd = f"fetch it from {args.jd}" if args.jd.startswith("http") else args.jd
     task = args.task or DEFAULT_TASK.format(jd=jd)
 
-    result = run_agent(task, get_llm(), ToolRegistry([*ALL_TOOLS, save_gap_report, *TRACKER_TOOLS]), max_steps=args.max_steps,
+    result = run_agent(task, get_llm(), ToolRegistry([*ALL_TOOLS, save_gap_report, *TRACKER_TOOLS, search_notes]), max_steps=args.max_steps,
                        max_context_chars=args.max_context_chars or None, summarize=args.summarize)
     print("\n" + "=" * 60)
     print(result.answer)

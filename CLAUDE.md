@@ -36,9 +36,10 @@ python main.py                     # default run: resume vs data/sample_jd.md
 python main.py --jd <url>          # real job posting
 python main.py --task "..."        # any custom task
 python main.py --summarize         # compact with an LLM summary instead of masking
+python -m agent.rag                # retrieval check: keyword vs vector vs hybrid vs rerank
 ```
 
-## Architecture (Level 3)
+## Architecture (Level 4)
 ```
 main.py ─► run_agent()  (agent/loop.py)
               │  loop: THINK (llm.chat) → ACT (registry.execute) → OBSERVE (append tool msg)
@@ -47,7 +48,8 @@ main.py ─► run_agent()  (agent/loop.py)
               └─► agent/tools.py    @tool → JSON schema; ToolRegistry returns errors as text
                      ├─ agent/job_tools.py     list_files, read_file, write_file (sandboxed), fetch_url, web_search
                      ├─ agent/report_tools.py  save_gap_report (Pydantic schema + resume quote check)
-                     └─ agent/tracker_tools.py track_application, list_applications (SQLite, output/copilot.db)
+                     ├─ agent/tracker_tools.py track_application, list_applications (SQLite, output/copilot.db)
+                     └─ agent/notes_tools.py   search_notes → agent/rag.py (BM25 + embeddings, RRF, LLM rerank)
 ```
 Key design decisions (keep them):
 - One **neutral message format** inside the agent; translate per provider at the edge.
@@ -58,11 +60,14 @@ Key design decisions (keep them):
 - Compaction: `messages` stays the full log; the model gets a view. Task + last 2 steps kept, call/result pairs kept.
 - Masking is the default; LLM summary is opt-in (it cost ~5x tokens on our short task).
 - Tracker writes are idempotent: UNIQUE(company, role) + upsert.
+- RAG: chunk by heading; embeddings cached by hash(model, dims, id, text); hybrid = RRF on ranks; rerank always on, exact cache.
+- `data/notes/` is a copy of `docs/notes/` (the agent may only read data/); keep it in sync.
 - `max_steps` safety net → no runaway cost.
 - `ToolCall.extra` echoes provider fields back (Gemini 3 thought signatures — required!).
 
 ## Current provider
-Groq free tier, `openai/gpt-oss-120b` (`PROVIDER=groq` in `.env`), limit 8000 tokens/minute. Web search: Tavily.
+Gemini free tier, `gemini-3.5-flash-lite` (`PROVIDER=gemini`). Embeddings: `gemini-embedding-001`. Web search: Tavily.
+`gemini-3.8-flash` timed out with tools; `gemini-2.5-flash` is closed to new users. Groq (`openai/gpt-oss-120b`) also works but has no embeddings.
 Free tier = rate limits: the OpenAI client retries 429s automatically (max_retries=5).
 If a run fails with 429 repeatedly, wait a minute or lower `--max-steps`.
 

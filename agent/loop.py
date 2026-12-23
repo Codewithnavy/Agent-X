@@ -28,7 +28,8 @@ How to work:
 3. If a tool returns an ERROR, read it and fix your next call instead of giving up.
 4. Save final deliverables with write_file into output/.
 5. To remember a job application for later runs, use track_application; to recall, use list_applications.
-6. When finished, reply with a short summary of what you did and where the file is. Do not call more tools then.
+6. For questions about what the user learned or wrote, use search_notes and cite the [source > heading].
+7. When finished, reply with a short summary of what you did and where the file is. Do not call more tools then.
 """
 
 
